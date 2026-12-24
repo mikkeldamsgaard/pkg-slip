@@ -41,6 +41,7 @@ class SlipReader:
 
   add_to_parsed_ bytes/ByteArray:
     assert: parsed_.size == 0
+    error/string? := null
     block_start := 0
     for pos := 0; pos < bytes.size; pos++:
       current ::= bytes[pos]
@@ -66,10 +67,17 @@ class SlipReader:
       else if state_ == STATE_WANT_ESCAPE_:
         if current == 0xDC: current_message_.write_byte SLIP_DELIMETER_
         else if current == 0xDD: current_message_.write_byte SLIP_ESCAPE_
-        else: throw "Byte encoding error, expected 0xDC or 0xDD, but received: 0x$(%x current)"
+        else:
+          // Drop the message, but keep the messages that follow in the same chunk.
+          error = "Byte encoding error, expected 0xDC or 0xDD, but received: 0x$(%x current)"
+          current_message_ = null
+          state_ = STATE_BETWEEN_MESSAGES_
+          // If the byte is a delimiter, then it ends the broken message.
+          continue
         state_ = STATE_PARSING_MESSAGE_
         block_start = pos + 1
       else:
         unreachable
     if state_ == STATE_PARSING_MESSAGE_ and block_start != bytes.size:
       current_message_.write bytes[block_start..]
+    if error: throw error

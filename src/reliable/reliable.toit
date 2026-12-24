@@ -56,7 +56,9 @@ class ReliableSlip:
       while true:
         msg := null
         e := catch:
-          msg = ReliableMessage_ slip_reader_.receive
+          raw := slip_reader_.receive
+          if not raw: return  // End of stream.
+          msg = ReliableMessage_ raw
           if not msg.verify_checksum:
              //print_ "[reliable slip] WARN crc error"
              continue
@@ -67,7 +69,6 @@ class ReliableSlip:
         if msg.message_type == MESSAGE_TYPE_ACK:
           ack_channel_.try_send msg
         else:
-          send_ (ReliableMessage_ msg.message_id MESSAGE_TYPE_ACK)
           if not received_message_id_ or
              received_message_id_ < msg.message_id or
              msg.message_id < received_message_id_ - 128: // For wrap around message ids.
@@ -77,6 +78,7 @@ class ReliableSlip:
               received_message_id_ = msg.message_id
               if received_message_id_ == 0xFF: received_message_id_ = null
             else:
+              // The queue is full. Don't acknowledge the message, so that the peer sends it again.
               //print_ "Failed to deliver to message queue (full)"
           else:
             //print_ "[reliable slip] INFO Acked $msg.message_id"
