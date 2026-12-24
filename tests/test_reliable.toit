@@ -151,3 +151,30 @@ test_message_id_overflow:
   with_timeout --ms=2000:
     513.repeat:
       test.expect_equals "$it" other.receive.to_string_non_throwing
+
+test_full_queue:
+  // A message that doesn't fit into the queue must not be acknowledged, so that
+  // the sender sends it again.
+  stub := ReliableStub
+  other := ReliableSlip stub.out_reader stub.in_writer --receive_buffer_size=1
+
+  task::
+    4.repeat: stub.reliable.send "$it".to_byte_array --ack_timeout_ms=50
+
+  sleep --ms=100
+  with_timeout --ms=2000:
+    4.repeat:
+      test.expect_equals "$it" other.receive.to_string_non_throwing
+
+class EmptyReader implements reader.Reader:
+  reads/int := 0
+  read:
+    reads++
+    if reads > 100: throw "TOO MANY READS"
+    return null
+
+test_end_of_stream:
+  empty := EmptyReader
+  reliable := ReliableSlip (SlipReader empty) (SlipWriter (writer.Writer Pipe))
+  sleep --ms=10
+  test.expect_equals 1 empty.reads
